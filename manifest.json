@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "DEAD 180 — Survive 3 Minutes Solo or with Friends on LAN",
   "short_name": "DEAD 180",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Brutal neon zombie arena shooter. Survive 180 seconds solo or in LAN co-op with friends. Almost nobody does.",
   "permissions": ["storage"],
   "action": { "default_title": "Play DEAD 180", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png" } },
