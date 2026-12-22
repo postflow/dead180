@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEAD 180</title>
+<link rel="icon" href="icons/icon32.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<button id="mute" title="Mute (M)">🔊</button>
+
+<div id="menu" class="overlay">
+  <div class="panel menu">
+    <div class="logo">DEAD<span>180</span></div>
+    <div class="tag">Survive <b>180 seconds</b>. Fewer than 1 in 50 do.</div>
+    <div class="mbtns">
+      <button id="play" class="big">PLAY</button>
+      <button id="mCoop" class="coop">CO-OP · LAN</button>
+    </div>
+    <div id="mToast" class="mtoast"></div>
+    <div class="stats"><span>BEST <b id="mBest">--:--.-</b></span><span>ATTEMPTS <b id="mAtt">0</b></span><span>SEED <b id="mSeed"></b></span></div>
+    <div class="keys"><kbd>WASD</kbd> move · <kbd>Mouse</kbd> aim/shoot · <kbd>RMB</kbd> pulse · <kbd>Space</kbd> dash · <kbd>E</kbd> ultimate</div>
+    <div class="hint">press any key to start</div>
+  </div>
+</div>
+
+<div id="lobby" class="overlay hidden">
+  <div class="panel lobby">
+    <div class="ovTitle">CO-OP · LAN</div>
+    <div class="sub">2–4 players on the same Wi-Fi / local network vs the horde. No internet or accounts needed.</div>
+    <div id="lbChoose" class="row">
+      <button id="lbHost" class="big2">HOST A GAME</button>
+      <button id="lbJoin" class="big2">JOIN A GAME</button>
+    </div>
+    <div id="lbHostView" class="hidden">
+      <div id="lbPlayers" class="players"></div>
+      <div id="lbInvite" class="steps">
+        <div class="stepc">
+          <div class="st"><b>1</b> Send this invite to a friend</div>
+          <canvas id="lbQr1" class="qr"></canvas>
+          <textarea id="lbCode1" readonly spellcheck="false"></textarea>
+          <button id="lbCopy1">Copy invite</button>
+        </div>
+        <div class="stepc">
+          <div class="st"><b>2</b> Paste the answer code they send back</div>
+          <textarea id="lbAns" spellcheck="false" placeholder="D1|A|…"></textarea>
+          <div class="row"><button id="lbScan2">Scan QR</button><button id="lbConnect">Connect</button></div>
+        </div>
+      </div>
+      <div class="row"><button id="lbAdd">+ INVITE ANOTHER PLAYER</button></div>
+      <button id="lbStart" class="big">START</button>
+    </div>
+    <div id="lbJoinView" class="hidden">
+      <div class="steps">
+        <div class="stepc" id="lbInvBox">
+          <div class="st"><b>1</b> Paste the host’s invite code</div>
+          <textarea id="lbInv" spellcheck="false" placeholder="D1|O|…"></textarea>
+          <div class="row"><button id="lbScan1">Scan QR</button><button id="lbMake">Get answer code</button></div>
+        </div>
+        <div class="stepc hidden" id="lbAnswer">
+          <div class="st"><b>2</b> Send this answer back to the host</div>
+          <canvas id="lbQr2" class="qr"></canvas>
+          <textarea id="lbCode2" readonly spellcheck="false"></textarea>
+          <button id="lbCopy2">Copy answer</button>
+        </div>
+      </div>
+      <div id="lbWait" class="wait"></div>
+    </div>
+    <video id="lbCam" class="hidden" playsinline muted></video>
+    <div id="lbMsg" class="lmsg"></div>
+    <div class="row"><button id="lbBack">BACK</button><button id="lbLeave" class="hidden">DISCONNECT</button></div>
+  </div>
+</div>
+
+<div id="pause" class="overlay hidden"><div class="panel"><div class="ovTitle">PAUSED</div><div class="hint">click or press any key</div></div></div>
+
+<div id="over" class="overlay hidden">
+  <div class="panel over">
+    <div id="ovTitle" class="ovTitle"></div>
+    <div id="ovTime" class="ovTime"></div>
+    <div id="ovStatus" class="ovStatus"></div>
+    <div id="ovDelta" class="ovDelta"></div>
+    <img id="ovCard" alt="share card">
+    <div class="btns">
+      <button id="bCopy">Copy Card</button>
+      <button id="bDl">Download PNG</button>
+      <button id="bX">Share on X</button>
+      <button id="bLink">Share Link</button>
+    </div>
+    <button id="bRetry" class="big">ONE MORE TRY <kbd>R</kbd></button>
+    <div><button id="bLobby" class="coop hidden">CO-OP LOBBY</button></div>
+    <div id="toast"></div>
+  </div>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/share.js"></script>
+<script src="js/qr.js"></script>
+<script src="js/net.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

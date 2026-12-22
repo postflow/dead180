@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEAD 180: survive 180 seconds</title>
+<meta name="description" content="A brutal neon zombie arena shooter for Chrome. Survive 180 seconds solo or with up to 3 friends in LAN co-op. Free, offline, no accounts.">
+<meta property="og:title" content="DEAD 180: survive 180 seconds">
+<meta property="og:description" content="Neon zombie arena shooter for Chrome. Solo or LAN co-op for 2–4 players.">
+<meta property="og:url" content="https://postflow.github.io/dead180/">
+<meta property="og:image" content="https://postflow.github.io/dead180/store/marquee-1400x560.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://postflow.github.io/dead180/">
+<link rel="icon" href="icons/icon32.png">
+<style>
+:root{
+  --void:#07050d; --bruise:#160d20; --line:#2c1a38;
+  --blood:#c4475e; --ice:#6fb8c2; --bone:#e8e2c8; --gold:#d6b85c; --muted:#a3929c;
+  --display:Impact,"Haettenschweiler","Arial Narrow Bold","Arial Black",sans-serif;
+  --body:"Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;
+  --clock:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;background:var(--void)}
+body{color:var(--bone);font:17px/1.6 var(--body);background:
+  radial-gradient(1200px 700px at 80% -10%,rgba(196,71,94,.16),transparent 60%),
+  radial-gradient(900px 600px at -10% 40%,rgba(111,184,194,.08),transparent 60%),var(--void);
+  -webkit-font-smoothing:antialiased}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:4px}
+img{display:block;max-width:100%;height:auto}
+
+/* ---- the run clock: scroll position = seconds survived ---- */
+.clock{position:fixed;top:0;left:0;right:0;z-index:20;height:46px;display:flex;align-items:center;gap:18px;padding:0 clamp(16px,4vw,48px);
+  background:rgba(7,5,13,.82);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.clock .brand{font:400 22px/1 var(--display);letter-spacing:1px;text-decoration:none}
+.clock .brand span{color:var(--blood)}
+.clock .t{font:800 20px/1 var(--clock);font-variant-numeric:tabular-nums;color:#fff;margin-left:auto}
+.clock .t.late{color:#e2879a}
+.clock .bar{position:absolute;left:0;bottom:-1px;height:3px;width:100%;background:var(--ice);transform-origin:left;transform:scaleX(0)}
+.clock .bar.late{background:var(--blood)}
+.clock nav{display:flex;gap:16px;font-size:14px}
+.clock nav a{text-decoration:none;color:var(--muted)} .clock nav a:hover{color:#fff}
+
+main{max-width:1120px;margin:0 auto;padding:0 clamp(16px,4vw,48px)}
+
+/* ---- hero ---- */
+.hero{padding:110px 0 70px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:center}
+.logo{font:400 clamp(84px,12vw,156px)/.86 var(--display);letter-spacing:1px;color:#fff;
+  text-shadow:0 0 10px rgba(196,71,94,.9),0 0 34px rgba(196,71,94,.5),5px 5px 0 var(--ice)}
+.logo b{display:block;font-weight:400;color:var(--blood);text-shadow:0 0 12px rgba(196,71,94,.9),0 0 40px rgba(168,48,72,.7)}
+.lede{margin:26px 0 30px;font-size:clamp(18px,1.9vw,21px);max-width:30ch;color:#ddd}
+.ctas{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-block;text-decoration:none;font:400 21px/1 var(--display);letter-spacing:2px;padding:16px 26px;border-radius:10px;border:2px solid var(--ice);color:#fff;transition:background .15s}
+.btn:hover{background:rgba(111,184,194,.15)}
+.btn.main{border-color:var(--blood);background:linear-gradient(#c4475e,#7a2a3a);box-shadow:0 0 22px rgba(196,71,94,.45)}
+.btn.main:hover{background:linear-gradient(#d4566d,#8a3346)}
+.small{font-size:14px;color:var(--muted);margin-top:16px}
+
+.screen{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);aspect-ratio:16/10;background:#000;
+  box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 6px var(--bruise)}
+.screen iframe,.screen img{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+.demo figcaption{margin-top:12px;font-size:14px;color:var(--muted);text-align:center}
+
+/* ---- phases: the page is one run ---- */
+.phase{display:grid;grid-template-columns:150px minmax(0,1fr);gap:clamp(16px,3vw,40px);padding:76px 0;border-top:1px solid var(--line)}
+.stamp{font:800 34px/1 var(--clock);font-variant-numeric:tabular-nums;color:var(--ice);position:sticky;top:76px;align-self:start}
+.phase.p2 .stamp{color:var(--gold)} .phase.p3 .stamp{color:var(--blood)} .phase.club .stamp{color:var(--gold)}
+.stamp small{display:block;margin-top:8px;font:500 13px/1.3 var(--body);color:var(--muted)}
+h2{font:400 clamp(40px,5.4vw,66px)/.95 var(--display);letter-spacing:1px;margin-bottom:18px;color:#fff}
+.phase p{max-width:62ch;color:#d9d2d0}
+.phase p+p{margin-top:12px}
+.shot{margin-top:28px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 26px;margin-top:22px;max-width:720px}
+.keys div{display:flex;gap:10px;align-items:baseline;font-size:15px;color:#cfc7c5}
+kbd{font:700 12px var(--clock);border:1px solid #5a4a62;border-bottom-width:3px;border-radius:5px;padding:2px 7px;color:#fff;background:#120b1a;white-space:nowrap}
+
+.roster{list-style:none;columns:2 240px;column-gap:34px;margin-top:22px}
+.roster li{break-inside:avoid;padding:9px 0;border-bottom:1px dashed #2a1c33;font-size:15px;color:#cfc7c5}
+.roster strong{color:var(--c);font-weight:700;margin-right:6px}
+
+.guns{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px;margin-top:22px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.guns div{background:var(--void);padding:14px 16px}
+.guns b{display:block;font:400 22px/1 var(--display);letter-spacing:1px;color:var(--c)}
+.guns span{font-size:14px;color:var(--muted)}
+
+/* ---- co-op ---- */
+.coop{margin:20px 0 0;padding:clamp(28px,4vw,52px);border-radius:18px;background:linear-gradient(135deg,rgba(111,184,194,.10),rgba(214,184,92,.06));border:1px solid #29434a}
+.coop h2{color:#fff}
+.who{display:flex;gap:8px;margin:2px 0 20px}
+.who i{font:400 15px/1 var(--display);letter-spacing:1px;font-style:normal;border:2px solid var(--c);color:var(--c);border-radius:8px;padding:6px 10px}
+.coop>p{max-width:60ch;color:#d9d2d0}
+.steps{list-style:none;counter-reset:s;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px;margin-top:28px}
+.steps li{counter-increment:s;position:relative;padding:18px 18px 18px 60px;background:rgba(7,5,13,.6);border-radius:12px;font-size:15px;color:#d2cbc9}
+.steps li::before{content:counter(s);position:absolute;left:16px;top:15px;width:30px;height:30px;border-radius:50%;background:var(--ice);color:#06222a;font:800 16px/30px var(--body);text-align:center}
+.steps b{color:#fff}
+code{font:13px var(--clock);color:#bfe6ec;background:#0c1a1e;border-radius:5px;padding:1px 6px;word-break:break-all}
+.fine{margin-top:22px;font-size:14px;color:var(--muted);max-width:70ch}
+
+/* ---- run it yourself ---- */
+.dev{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);padding:76px 0;border-top:1px solid var(--line);margin-top:76px}
+.dev h2{font-size:clamp(34px,4vw,48px)}
+.dev ol{margin:8px 0 0 20px;color:#d2cbc9;font-size:15px}
+.dev ol li{margin:6px 0}
+pre{margin-top:16px;background:#0e0816;border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow:auto;font:13px/1.6 var(--clock);color:#cfc0d8}
+.files{list-style:none;font-size:14px;color:#cfc7c5}
+.files li{display:grid;grid-template-columns:120px 1fr;gap:12px;padding:8px 0;border-bottom:1px solid #22152b}
+.files code{background:none;padding:0;color:var(--ice)}
+
+footer{border-top:1px solid var(--line);padding:40px 0 60px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px;font-size:14px;color:var(--muted)}
+footer p{max-width:60ch}
+
+@media (max-width:860px){
+  .hero{grid-template-columns:1fr;padding-top:90px}
+  .phase{grid-template-columns:1fr;padding:56px 0}
+  .stamp{position:static}
+  .dev{grid-template-columns:1fr}
+  .clock nav{display:none}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<header class="clock" aria-label="Run clock">
+  <a class="brand" href="#top">DEAD <span>180</span></a>
+  <nav aria-label="Sections"><a href="#warm">Phases</a><a href="#coop">Co-op</a><a href="#run">Run locally</a></nav>
+  <span class="t" id="clk" aria-hidden="true">00:00.0</span>
+  <span class="bar" id="bar"></span>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div>
+      <h1 class="logo">DEAD<b>180</b></h1>
+      <p class="lede">A neon zombie arena shooter for Chrome. Your score is how long you stay alive. Reach 180 seconds and you win. Almost nobody does.</p>
+      <div class="ctas">
+        <a class="btn main" href="https://chromewebstore.google.com/detail/hdlolmdjdjohincamphlhiaebikpfnfp">Add to Chrome</a>
+        <a class="btn" href="game.html">Play in browser</a>
+      </div>
+      <p class="small">Free. Works offline. No account, no ads, no tracking.</p>
+    </div>
+    <figure class="demo"><div class="screen">
+      <iframe id="demo" title="DEAD 180 live demo" loading="lazy" data-src="game.html"></iframe>
+      <img id="demoImg" src="store/screenshots/01-survive-180.jpg" alt="The arena at 2 minutes: the player in the centre surrounded by a ring of zombies" width="1280" height="800"></div>
+      <figcaption id="demoCap">Live game: click it and press any key</figcaption>
+    </figure>
+  </section>
+
+  <section class="phase p1" id="warm">
+    <div class="stamp">0:00<small>Warm blood</small></div>
+    <div>
+      <h2>It starts slow. It doesn’t stay slow.</h2>
+      <p>Fast runners come in packs and the first flank attacks hit at 20 seconds. Learn to keep moving, aim with the mouse and save your dash for the moment you’re cornered.</p>
+      <div class="keys">
+        <div><kbd>WASD</kbd> move with inertia</div>
+        <div><kbd>Mouse</kbd> aim, hold to fire</div>
+        <div><kbd>Right click</kbd> knockback pulse</div>
+        <div><kbd>Space</kbd> dash through danger</div>
+        <div><kbd>E</kbd> screen-clearing ultimate</div>
+        <div><kbd>M</kbd> mute</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="phase p2" id="horde">
+    <div class="stamp">1:00<small>The horde</small></div>
+    <div>
+      <h2>Ten ways to die, each with its own answer.</h2>
+      <p>From the first minute new enemy types join the run. Each one punishes a different habit, so the strategy that kept you alive a moment ago gets you killed now.</p>
+      <ul class="roster">
+        <li style="--c:#c25a6c"><strong>Runner</strong>fast, comes in packs</li>
+        <li style="--c:#c99a52"><strong>Brute</strong>armored; only crits get through</li>
+        <li style="--c:#8fb56a"><strong>Spitter</strong>shoots acid from range</li>
+        <li style="--c:#a8649a"><strong>Mimic</strong>poses as a health orb, then bites</li>
+        <li style="--c:#c47a58"><strong>Crawler</strong>tiny, very fast swarms</li>
+        <li style="--c:#aabb66"><strong>Bloater</strong>explodes and leaves acid</li>
+        <li style="--c:#c8ccd8"><strong>Shielder</strong>blocks shots from the front</li>
+        <li style="--c:#6b93bf"><strong>Screamer</strong>sends nearby zombies into a frenzy</li>
+        <li style="--c:#8a7ab0"><strong>Stalker</strong>nearly invisible until close</li>
+        <li style="--c:#b8404f"><strong>Abomination</strong>the boss: charges, summons, volleys</li>
+      </ul>
+      <img class="shot" src="store/screenshots/03-zombie-types.jpg" alt="Several zombie types closing in on the player" width="1280" height="800" loading="lazy">
+    </div>
+  </section>
+
+  <section class="phase p3" id="hell">
+    <div class="stamp">2:00<small>Hell</small></div>
+    <div>
+      <h2>Bosses, rings, shield walls.</h2>
+      <p>The last minute throws three Abominations at you, full encirclements and swarms of stalkers. Grab weapon crates mid-fight. Ammo is limited, so choose when to spend it.</p>
+      <div class="guns">
+        <div style="--c:#e8e0b8"><b>Blaster</b><span>default, infinite</span></div>
+        <div style="--c:#c98a5a"><b>Shotgun</b><span>8 pellets, huge knockback</span></div>
+        <div style="--c:#6fb8c2"><b>SMG</b><span>20 shots a second</span></div>
+        <div style="--c:#9c86bb"><b>Railgun</b><span>pierces whole lines</span></div>
+        <div style="--c:#c05050"><b>Rockets</b><span>splash damage</span></div>
+      </div>
+      <img class="shot" src="store/screenshots/04-bosses.jpg" alt="The Abomination boss telegraphing a charge" width="1280" height="800" loading="lazy">
+    </div>
+  </section>
+
+  <section class="phase club" id="club">
+    <div class="stamp">3:00<small>180s club</small></div>
+    <div>
+      <h2>Made it? Prove it.</h2>
+      <p>Every run ends with a share card: your time to a tenth of a second, kills, rank from Snack to 180s Legend, and the daily seed. Everyone gets the same spawn pattern each day, so comparing times with friends is fair.</p>
+      <img class="shot" src="store/screenshots/05-share-card.jpg" alt="A result card showing a survival time, rank and kill count" width="1280" height="800" loading="lazy">
+    </div>
+  </section>
+
+  <section class="coop" id="coop">
+    <h2>Survive it together</h2>
+    <div class="who" aria-label="Up to four players"><i style="--c:#6fb8c2">P1</i><i style="--c:#d6b85c">P2</i><i style="--c:#8fd16a">P3</i><i style="--c:#e07ab8">P4</i></div>
+    <p>Up to four players on the same Wi-Fi or local network share one arena against the horde. There’s no server and no account: the game connects your computers directly. The horde grows with the team, and you can pull a downed friend back up by standing next to them.</p>
+    <ol class="steps">
+      <li><b>Host.</b> Open <b>Co-op · LAN</b> and choose <b>Host a game</b>. You get an invite code and a QR code.</li>
+      <li><b>Join.</b> Your friend chooses <b>Join a game</b>, pastes the invite or scans the QR, and gets an answer code.</li>
+      <li><b>Connect.</b> Paste the answer back on the host and press <b>Connect</b>. Invite up to three friends, then <b>Start</b>.</li>
+    </ol>
+    <p class="fine">Codes are about 100 characters, like <code>D1|O|nZSa|QirXiZnw…/55779</code>, so a messenger works fine. Keep the host’s window visible during a match. Guest Wi-Fi with device isolation or an active VPN can block the connection.</p>
+  </section>
+
+  <section class="dev" id="run">
+    <div>
+      <h2>Run it from source</h2>
+      <ol>
+        <li>Open <code>chrome://extensions</code> and turn on Developer mode.</li>
+        <li>Click <b>Load unpacked</b> and pick this repository’s folder.</li>
+        <li>Pin DEAD 180 and click its icon. The game opens in its own window.</li>
+      </ol>
+      <pre>python3 -m http.server 8180
+# then open http://localhost:8180/game.html
+# game.html?t=120   start a run at 2:00
+# game.html?fakenet test co-op in two tabs</pre>
+    </div>
+    <div>
+      <ul class="files">
+        <li><code>config.js</code>all balance: enemies, weapons, spawn timeline</li>
+        <li><code>main.js</code>players, combat, run flow, co-op sync</li>
+        <li><code>ai.js</code>spawn director and zombie behaviours</li>
+        <li><code>net.js</code>WebRTC peers and invite codes</li>
+        <li><code>render.js</code>sprites, arena, HUD</li>
+        <li><code>audio.js</code>synthesized sound effects</li>
+        <li><code>qr.js</code>tiny QR encoder</li>
+      </ul>
+      <p class="fine">Plain JavaScript and canvas. No build step, no dependencies. Manifest V3; the only permission is <code>storage</code>.</p>
+    </div>
+  </section>
+
+  <footer>
+    <p>DEAD 180 keeps only your best time, attempts and settings, on your own device. Nothing is sent anywhere.</p>
+    <a href="#top">Back to 0:00</a>
+  </footer>
+</main>
+
+<script>
+// The page is one run: scrolling moves the clock from 00:00.0 to 03:00.0.
+(() => {
+  const clk = document.getElementById('clk'), bar = document.getElementById('bar');
+  const fmt = t => { const d = Math.floor(t * 10), m = Math.floor(d / 600), s = Math.floor(d / 10) % 60; return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + '.' + d % 10; };
+  let raf = 0;
+  const tick = () => {
+    raf = 0;
+    const max = document.documentElement.scrollHeight - innerHeight, k = max > 0 ? Math.min(1, scrollY / max) : 0, t = k * 180;
+    clk.textContent = fmt(t); bar.style.transform = `scaleX(${k})`;
+    const late = t > 165; clk.classList.toggle('late', late); bar.classList.toggle('late', late);
+  };
+  addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(tick); }, { passive: true });
+  addEventListener('resize', tick); tick();
+
+  // live attract-mode demo on wide screens; a screenshot on phones and for reduced motion
+  const f = document.getElementById('demo'), img = document.getElementById('demoImg'), cap = document.getElementById('demoCap');
+  const live = matchMedia('(min-width: 861px)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (live) { f.src = f.dataset.src; f.addEventListener('load', () => { img.style.display = 'none'; }); }
+  else { f.remove(); cap.textContent = 'Screenshot: 2 minutes in'; }
+})();
+</script>
+</body>
+</html>

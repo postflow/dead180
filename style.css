@@ -1,0 +1,73 @@
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#05040a;color:#eee;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;user-select:none}
+canvas{display:block;width:100%;height:100%}
+body.playing canvas{cursor:none}
+.overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(5,3,12,.35),rgba(5,3,12,.85));z-index:5;overflow:auto;padding:12px}
+.hidden{display:none!important}
+.panel{text-align:center;max-width:760px;width:100%}
+.logo{font:900 clamp(56px,13vw,150px)/.9 Impact,"Arial Black",sans-serif;letter-spacing:2px;color:#fff;text-shadow:0 0 9px #c4475e,0 0 25px #c4475e,4px 4px 0 #6fb8c2}
+.logo span{color:#c4475e;text-shadow:0 0 9px #c4475e,0 0 30px #a83048;margin-left:.12em}
+.tag{margin:14px 0 22px;font-size:clamp(14px,2.4vw,20px);color:#cbb}
+.tag b{color:#6fb8c2}
+button{font:800 15px system-ui,sans-serif;color:#fff;background:#160c22;border:2px solid #a8649a;border-radius:10px;padding:10px 16px;cursor:pointer;box-shadow:0 0 6px rgba(168,100,154,.35);transition:transform .08s,background .15s}
+button:hover{background:#2a0f3a;transform:translateY(-2px)}
+button.big{font:900 clamp(22px,4vw,34px) Impact,"Arial Black",sans-serif;letter-spacing:3px;padding:14px 56px;border-color:#c4475e;background:linear-gradient(#c4475e,#7a2a3a);box-shadow:0 0 15px rgba(196,71,94,.6);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 25px rgba(196,71,94,.95)}}
+.stats{display:flex;gap:22px;justify-content:center;margin:22px 0 10px;font-size:13px;color:#a99;letter-spacing:1px}
+.stats b{color:#fff;font-family:ui-monospace,Menlo,Consolas,monospace}
+.keys{font-size:13px;color:#988}
+kbd{font:700 11px ui-monospace,Menlo,monospace;border:1px solid #555;border-radius:4px;padding:1px 5px;color:#ddd;background:#111}
+.hint{margin-top:12px;font-size:12px;color:#766;letter-spacing:2px;text-transform:uppercase;animation:blink 1.4s infinite}
+@keyframes blink{50%{opacity:.35}}
+.ovTitle{font:900 clamp(36px,7vw,64px) Impact,"Arial Black",sans-serif;letter-spacing:3px;color:#c4475e;text-shadow:0 0 12px #c4475e}
+.ovTitle.win{color:#d6b85c;text-shadow:0 0 14px #b89040}
+.ovTime{font:800 clamp(40px,8vw,72px) ui-monospace,Menlo,Consolas,monospace;color:#fff}
+.ovStatus{font-weight:800;letter-spacing:2px;color:#d8aab4}
+.ovDelta{margin:4px 0 10px;font-size:14px;color:#6fb8c2;min-height:18px}
+#ovCard{width:min(100%,520px);border-radius:10px;border:1px solid #3a2040;box-shadow:0 10px 40px rgba(0,0,0,.6);margin:6px 0 12px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:14px}
+#toast{height:20px;margin-top:8px;color:#6fbf98;font-size:13px}
+#mute{position:fixed;top:10px;right:10px;z-index:10;padding:6px 10px;font-size:16px;border-color:#444;box-shadow:none;background:rgba(0,0,0,.4)}
+/* menu: PLAY and CO-OP share one width */
+.mbtns{display:grid;grid-template-columns:min(340px,80vw);gap:14px;justify-content:center}
+.mbtns button{width:100%;margin:0;padding-left:0;padding-right:0}
+.mbtns .coop{font:900 clamp(16px,2.6vw,22px) Impact,"Arial Black",sans-serif;letter-spacing:3px;padding-top:12px;padding-bottom:12px}
+/* co-op lobby */
+button.coop{margin-top:12px;border-color:#6fb8c2;box-shadow:0 0 6px rgba(111,184,194,.35);letter-spacing:2px}
+button:disabled{opacity:.5;cursor:default;transform:none;animation:none}
+.mtoast{height:18px;margin-top:8px;color:#d6b85c;font-size:13px}
+.lobby{max-width:820px}
+.lobby .sub{color:#a99;font-size:13px;margin:4px 0 14px}
+.lobby .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+.lobby .big2{font:900 22px Impact,"Arial Black",sans-serif;letter-spacing:2px;padding:16px 28px}
+.lobby .steps{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+.lobby .stepc{flex:1 1 300px;max-width:380px;background:rgba(10,6,18,.75);border:1px solid #3a2040;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;align-items:center}
+.lobby .st{font-size:13px;color:#ddd;align-self:flex-start;text-align:left}
+.lobby .st b{display:inline-block;width:20px;height:20px;line-height:20px;border-radius:50%;background:#a8649a;color:#fff;text-align:center;margin-right:6px}
+.lobby textarea{width:100%;height:64px;resize:none;background:#07040c;color:#cfe;border:1px solid #444;border-radius:8px;padding:6px;font:11px/1.35 ui-monospace,Menlo,monospace;word-break:break-all;user-select:text}
+.lobby .qr{width:min(200px,40vh);height:auto;image-rendering:pixelated;border-radius:6px}
+.lobby .players{display:flex;gap:8px;justify-content:center;margin:6px 0 4px}
+.lobby .pl{border:2px solid var(--c);color:var(--c);border-radius:8px;padding:4px 10px;font:900 14px Impact,"Arial Black",sans-serif;letter-spacing:1px}
+.lobby .wait{min-height:18px;color:#a99;font-size:13px;margin:6px 0}
+.lobby .wait.ok{color:#6fbf98}
+.lmsg{min-height:18px;font-size:13px;color:#6fbf98;margin:6px 0}
+.lmsg.bad{color:#d07a8c}
+#lbCam{width:min(320px,80%);border-radius:10px;border:2px solid #6fb8c2;margin:6px auto;display:block}
+#lbCam.hidden{display:none}
+/* compact layout for the quarter-screen game window */
+@media (max-height: 620px), (max-width: 760px) {
+  .logo{font-size:clamp(44px,11vw,84px)}
+  .tag{margin:8px 0 12px;font-size:14px}
+  button.big{font-size:22px;padding:9px 36px}
+  .stats{margin:12px 0 6px;gap:14px;font-size:11px}
+  .keys{font-size:11px}
+  .hint{margin-top:6px}
+  .ovTitle{font-size:32px}
+  .ovTime{font-size:38px}
+  .ovStatus{font-size:12px}
+  .ovDelta{margin:2px 0 4px;font-size:12px}
+  #ovCard{max-height:30vh;width:auto;max-width:100%;margin:2px 0 6px}
+  .btns{gap:6px;margin-bottom:8px}
+  .btns button{font-size:12px;padding:6px 10px}
+  #toast{height:16px;margin-top:4px;font-size:12px}
+}
