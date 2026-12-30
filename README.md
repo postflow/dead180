@@ -48,7 +48,11 @@ Menu → **CO-OP · LAN**. One player hosts, the others join. There are no serve
 3. Host: paste the guest's answer, or scan it, and press **Connect**. Repeat **+ INVITE ANOTHER PLAYER** for up to 3 guests, then press **START**.
 
 How it works:
-- The host simulates everything: zombies, bullets and damage. Guests send their input at 60 Hz and draw the host's snapshots at 30 Hz. Effects and sounds are replayed from the host's event stream.
+- The host simulates everything: zombies, bullets and damage. Guests send their input at 60 Hz and get the host's state at 30 Hz.
+- State is binary and split into self-contained messages of about one UDP packet each, so a lost packet only delays some zombies by one snapshot. If a link backs up, snapshots are skipped, never queued.
+- Guests draw the world one snapshot plus measured jitter in the past and interpolate. Their own player is predicted locally and corrected by the host.
+- Effects and sounds are replayed from the host's event stream: cosmetic ones over the lossy channel, important ones (banners, win/death) over the reliable one.
+- All players need the same game version (codes start with `D2`).
 - Codes are compacted SDP (`js/net.js`): ICE ufrag/pwd + DTLS fingerprint + host candidates, about 100 characters. The QR encoder is `js/qr.js`.
 - The difficulty grows with the team (`CONFIG.coop`). A downed player is revived by a teammate standing on them for 2.5 s. Co-op runs don't change the solo best or daily results. Pause is off in co-op.
 

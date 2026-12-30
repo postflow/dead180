@@ -34,11 +34,12 @@ const Net = (() => {
     }
     if (!ufrag || !pwd || !fp || !cands.length) throw new Error('no LAN address found');
     const fpb = b64u(fp.split(':').map(h => parseInt(h, 16)));
-    return ['D1', role, ufrag, pwd, fpb, cands.slice(0, 4).join(',')].join('|');
+    return ['D2', role, ufrag, pwd, fpb, cands.slice(0, 4).join(',')].join('|');
   }
   function expand(code, wantRole) {
     const f = String(code).trim().replace(/\s+/g, '').split('|');
-    if (f.length !== 6 || f[0] !== 'D1') throw new Error('this is not a DEAD 180 code');
+    if (f[0] === 'D1') throw new Error('the other player has an older game version, update DEAD 180 on both computers');
+    if (f.length !== 6 || f[0] !== 'D2') throw new Error('this is not a DEAD 180 code');
     if (f[1] !== wantRole) throw new Error(wantRole === 'O' ? 'this is an answer code, paste the host\u2019s invite code' : 'this is an invite code, paste the guest\u2019s answer code');
     const fp = Array.from(unb64u(f[4]), b => b.toString(16).padStart(2, '0').toUpperCase()).join(':');
     const lines = ['v=0', 'o=- 4611731400430051336 2 IN IP4 127.0.0.1', 's=-', 't=0 0', 'a=group:BUNDLE 0', 'a=msid-semantic: WMS',
@@ -65,13 +66,15 @@ const Net = (() => {
     const c = pc.createDataChannel('c', { negotiated: true, id: 1 });
     const peer = { pc, s, c, open: false, id: 0, onmsg: null, onopen: null, onclose: null, closed: false };
     let n = 0; const up = () => { if (++n === 2) { peer.open = true; peer.onopen && peer.onopen(peer); } };
-    s.onopen = up; c.onopen = up;
-    const msg = e => { let d; try { d = JSON.parse(e.data); } catch (_) { return; } peer.onmsg && peer.onmsg(d, peer); };
+    s.onopen = up; c.onopen = up; s.binaryType = 'arraybuffer';
+    const msg = e => { let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (_) { return; } peer.onmsg && peer.onmsg(d, peer); };
     s.onmessage = msg; c.onmessage = msg;
     const down = () => { if (peer.closed) return; peer.closed = true; peer.open = false; peer.onclose && peer.onclose(peer); };
     c.onclose = down;
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') down(); };
-    peer.send = (o, lossy) => { const ch = lossy ? s : c; if (ch.readyState === 'open') try { ch.send(JSON.stringify(o)); } catch (_) { } };
+    peer.send = (o, lossy) => { const ch = lossy ? s : c; if (ch.readyState === 'open') try { ch.send(o instanceof ArrayBuffer ? o : JSON.stringify(o)); } catch (_) { } };
+    // SCTP queues even "lossy" messages while the link is congested; queued state is stale state, so callers skip instead
+    Object.defineProperty(peer, 'busy', { get: () => s.bufferedAmount > 4096 });
     peer.close = () => { try { pc.close(); } catch (_) { } down(); };
     return peer;
   }
@@ -86,9 +89,9 @@ const Net = (() => {
       const m = e.data; if (m.k !== peer.key || m.from !== other) return;
       if (m.syn) { if (side === 'g') bc.postMessage({ k: key, from: side, syn: 1 }); up(); }
       else if (m.bye) { if (!peer.closed) { peer.closed = true; peer.open = false; peer.onclose && peer.onclose(peer); } }
-      else if (peer.open && peer.onmsg) peer.onmsg(JSON.parse(m.d), peer);
+      else if (peer.open && peer.onmsg) peer.onmsg(typeof m.d === 'string' ? JSON.parse(m.d) : m.d, peer);
     };
-    peer.send = o => { if (peer.open) bc.postMessage({ k: key, from: side, d: JSON.stringify(o) }); };
+    peer.send = o => { if (peer.open) bc.postMessage({ k: key, from: side, d: o instanceof ArrayBuffer ? o : JSON.stringify(o) }); };
     peer.syn = () => bc.postMessage({ k: key, from: side, syn: 1 });
     peer.close = () => { if (peer.closed) return; bc.postMessage({ k: key, from: side, bye: 1 }); peer.closed = true; peer.open = false; bc.close(); peer.onclose && peer.onclose(peer); };
     return peer;
@@ -150,6 +153,8 @@ const Net = (() => {
     },
     drop(p) { p.close(); this.peers = this.peers.filter(q => q !== p); this.onchange && this.onchange(); },
     send(o, lossy) { for (const p of this.peers) if (p.open) p.send(o, lossy); },
+    // state for the current moment: peers whose link is backed up skip this round and get the next one
+    sendState(list) { for (const p of this.peers) if (p.open && !p.busy) for (const o of list) p.send(o, true); },
     leave() { const ps = this.peers; this.peers = []; this.role = null; this.myId = 1; for (const p of ps) { p.onclose = null; p.close(); } },
   };
   N._t = { compact, expand };

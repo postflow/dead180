@@ -24,7 +24,7 @@
   const G = { state: 'menu', demo: true, t: 0, seed: U.dailySeed(), rng: null, player: null, players: [], enemies: [], bullets: [], eproj: [], hazards: [], orbs: [], crates: [], crateT: 0,
     kills: 0, hitstop: 0, timeScale: 1, evIdx: 0, spawnAcc: 0, phase: 0, lastTick: -1, endT: 0, overT: 0, best: 0, bestBeaten: false,
     redFlash: 0, whiteFlash: 0, banner: null, grid: new Map(), result: null, card: null,
-    coop: false, diff: { n: 1, rate: 1, ev: 1, boss: 1 }, focus: null, owner: 0, runId: 0, seq: 0, tick: 0, netRun: false, evOut: [] };
+    coop: false, diff: { n: 1, rate: 1, ev: 1, boss: 1 }, focus: null, owner: 0, runId: 0, tick: 0, snapDue: false, netRun: false, evOut: [] };
   G.say = (text, color, size) => { G.banner = { text, color, size, life: 2.4 }; };
   window.DEAD180 = G; // debug handle
 
@@ -37,7 +37,7 @@
   function newPlayer(id, slot, n) {
     const a = slot / n * 6.283 - 1.57, o = n > 1 ? 70 : 0;
     return { id, slot, x: C.WORLD.w / 2 + Math.cos(a) * o, y: C.WORLD.h / 2 + Math.sin(a) * o, vx: 0, vy: 0, r: P.radius, hp: P.hp, maxHp: P.hp, ang: 0, weapon: 'blaster', ammo: Infinity, fireCd: 0, dashCd: 0, dashT: 0,
-      iframes: 0, hurtT: 0, pulseCd: 0, ult: P.ult.startCharge, slow: 1, recoil: 0, dead: false, rev: 0, left: false, net: null, last: { d: 0, p: 0, u: 0 } };
+      iframes: 0, hurtT: 0, pulseCd: 0, ult: P.ult.startCharge, slow: 1, recoil: 0, dead: false, rev: 0, left: false, net: null, nq: 0, nAge: 0, last: { d: 0, p: 0, u: 0 } };
   }
   function reset(demo, ids = [1], myId = 1) {
     G.demo = demo; G.seed = U.dailySeed(); G.rng = U.rng(G.seed);
@@ -121,7 +121,7 @@
     const mx = p.x + Math.cos(p.ang) * 24, my = p.y + Math.sin(p.ang) * 24;
     for (let i = 0; i < n; i++) {
       const crit = Math.random() < P.critChance, a = p.ang + (Math.random() - .5) * W.spread * 2, sp = W.speed * (n > 1 ? .85 + Math.random() * .3 : 1);
-      G.bullets.push({ x: mx, y: my, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: W.life, crit, pierce: W.pierce, hit: [], dmg: W.dmg, kind, color: W.color, knock: W.knock || 120 });
+      G.bullets.push({ o: p.id, x: mx, y: my, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: W.life, crit, pierce: W.pierce, hit: [], dmg: W.dmg, kind, color: W.color, knock: W.knock || 120 });
     }
     const ca = Math.cos(p.ang), sa = Math.sin(p.ang);
     fx.flash(mx, my, W.flash, kind === 'blaster' ? '#d0a26a' : W.color); fx.sparks(mx, my, p.ang, .5, kind === 'shotgun' ? 10 : 2, '#d9c58a', 500);
@@ -178,19 +178,16 @@
   function netInput(p) {
     const n = p.net; if (!n) return { ax: 0, ay: 0, aimX: p.x + Math.cos(p.ang), aimY: p.y + Math.sin(p.ang) };
     const r = { ax: n[0], ay: n[1], aimX: n[2], aimY: n[3], firing: !!n[4], wantDash: n[5] !== p.last.d, wantPulse: n[6] !== p.last.p, wantUlt: n[7] !== p.last.u };
+    p.nAge++;
     p.last.d = n[5]; p.last.p = n[6]; p.last.u = n[7]; return r;
   }
   const inputFor = p => G.demo || G.auto ? demoInput(p) : p === G.player ? readKeys() : netInput(p);
 
   // ---------- player ----------
   const near = [];
-  function updatePlayer(p, dt, inp) {
-    let { ax, ay } = inp;
-    const al = Math.hypot(ax, ay); if (al > 0) { ax /= al; ay /= al; }
-    p.ang = Math.atan2(inp.aimY - p.y, inp.aimX - p.x);
-    p.fireCd -= dt; p.dashCd = Math.max(0, p.dashCd - dt); p.pulseCd = Math.max(0, p.pulseCd - dt);
-    p.iframes = Math.max(0, p.iframes - dt); p.hurtT = Math.max(0, p.hurtT - dt); p.recoil = Math.max(0, p.recoil - dt * 12);
-    p.ult = Math.min(1, p.ult + dt / P.ult.cooldown);
+  // dash + movement. Also run by a guest for its own player (prediction), so it must depend on p and the input only.
+  // Effects made here carry a negative owner: that guest has already played them.
+  function locomote(p, dt, inp, ax, ay, al) {
     if (inp.wantDash && p.dashCd <= 0) {
       const dx = al > 0 ? ax : Math.cos(p.ang), dy = al > 0 ? ay : Math.sin(p.ang);
       p.vx = dx * P.dash.speed; p.vy = dy * P.dash.speed; p.dashT = P.dash.time; p.iframes = P.dash.iframes; p.dashCd = P.dash.cooldown;
@@ -203,6 +200,15 @@
       const max = P.maxSpeed * p.slow, sp = Math.hypot(p.vx, p.vy); if (sp > max) { const s = U.lerp(sp, max, Math.min(1, dt * 14)) / sp; p.vx *= s; p.vy *= s; }
     }
     p.x = U.clamp(p.x + p.vx * dt, p.r, C.WORLD.w - p.r); p.y = U.clamp(p.y + p.vy * dt, p.r, C.WORLD.h - p.r);
+  }
+  function updatePlayer(p, dt, inp) {
+    let { ax, ay } = inp;
+    const al = Math.hypot(ax, ay); if (al > 0) { ax /= al; ay /= al; }
+    p.ang = Math.atan2(inp.aimY - p.y, inp.aimX - p.x);
+    p.fireCd -= dt; p.dashCd = Math.max(0, p.dashCd - dt); p.pulseCd = Math.max(0, p.pulseCd - dt);
+    p.iframes = Math.max(0, p.iframes - dt); p.hurtT = Math.max(0, p.hurtT - dt); p.recoil = Math.max(0, p.recoil - dt * 12);
+    p.ult = Math.min(1, p.ult + dt / P.ult.cooldown);
+    const own = G.owner; G.owner = -p.id; locomote(p, dt, inp, ax, ay, al); G.owner = own;
     if (inp.firing && p.fireCd <= 0) { p.fireCd = 1 / C.weapons[p.weapon].fireRate; shoot(p); }
     if (inp.wantPulse && p.pulseCd <= 0) pulse(p);
     if (inp.wantUlt && p.ult >= 1) ult(p);
@@ -314,6 +320,7 @@
     if (G.state === 'paused') return;
     G.redFlash = Math.max(0, G.redFlash - dt * 2.5); G.whiteFlash = Math.max(0, G.whiteFlash - dt * 2);
     if (G.banner) G.banner.life -= dt;
+    if (G.coop) G.hitstop = 0;   // freezing the shared simulation on every crit/explosion stutters all players
     if (G.hitstop > 0) { G.hitstop -= dt; E.updateCamera(E.cam.x, E.cam.y, dt); return; }
     const sdt = dt * G.timeScale;
     if (G.state === 'play') {
@@ -356,12 +363,14 @@
   // effects are recorded on the host and replayed on guests; personal ones only reach their owner
   const PERSONAL = new Set(['s:hurt', 's:weaponGet', 's:empty', 'shake', 'say']);
   const SFX_SYNC = ['gun', 'weaponGet', 'empty', 'scream', 'clank', 'hit', 'crit', 'kill', 'bigKill', 'dash', 'pulse', 'ult', 'hurt', 'pickup', 'spit', 'boom', 'tick', 'phase', 'bossRoar', 'death', 'win'];
+  // must arrive (reliable channel); everything else is cosmetic and goes lossy, so one lost packet never stalls the rest
+  const RELIABLE = new Set(['say', 's:win', 's:death', 's:ult', 's:phase', 's:tick', 's:bossRoar', 's:weaponGet', 's:empty']);
   function hook(obj, name, key) {
     const f = obj[name];
     obj[name] = function (...a) {
       if (Net.role === 'host' && G.coop && !G.demo) {
         G.evOut.push([G.owner, key, ...a.map(v => typeof v === 'number' ? R2(v) : v)]);
-        if (G.owner && G.owner !== Net.myId && PERSONAL.has(key)) return;
+        if (G.owner && Math.abs(G.owner) !== Net.myId && PERSONAL.has(key)) return;
       }
       return f.apply(obj, a);
     };
@@ -371,89 +380,258 @@
   hook(E, 'addShake', 'shake'); hook(G, 'say', 'say');
 
   function playEvents(list) {
-    for (const [owner, key, ...a] of list) {
-      if (owner && owner !== Net.myId && PERSONAL.has(key)) continue;
+    const me = G.player;
+    for (let [owner, key, ...a] of list) {
+      if (owner < 0) { if (-owner === Net.myId) continue; owner = -owner; }   // own dash: already played by prediction
+      const mine = owner === Net.myId;
+      if (owner && !mine && PERSONAL.has(key)) continue;
       if (key === 'shake') E.addShake(...a);
       else if (key === 'say') G.say(...a);
-      else if (key[0] === 'f') E.fx[key.slice(2)](...a);
+      else if (key[0] === 'f') { if (mine) { a[0] += me.x - me.sx; a[1] += me.y - me.sy; } E.fx[key.slice(2)](...a); }   // keep own muzzle flash on the predicted body
       else if (key[0] === 's') Sfx[key.slice(2)](...a);
     }
   }
 
-  function snapshot() {
-    return { t: 's', r: G.runId, q: ++G.seq, tm: R2(G.t), st: G.state, k: G.kills, ph: G.phase,
-      P: G.players.map(p => [p.id, R1(p.x), R1(p.y), R2(p.ang), R1(p.hp), WEAP.indexOf(p.weapon), p.ammo === Infinity ? -1 : p.ammo, R2(p.dashCd), R2(p.pulseCd), R2(p.ult), R2(p.iframes), R2(p.hurtT), R2(p.recoil), p.dead ? 1 : 0, R2(p.rev), p.left ? 1 : 0]),
-      E: G.enemies.filter(e => e.alive).map(e => [e.id, ETYPES.indexOf(e.type), R1(e.x), R1(e.y), R2(e.ang), R1(e.hp), R1(e.maxHp), R2(e.flash), R2(e.rise), R2(e.vis), R2(e.buff), ESTATE.indexOf(e.state), R2(e.cdx), R2(e.cdy), R2(e.t), R2(e.wob)]),
-      B: G.bullets.map(b => [R1(b.x), R1(b.y), Math.round(b.vx), Math.round(b.vy), WEAP.indexOf(b.kind), b.crit ? 1 : 0]),
-      X: G.eproj.map(b => [R1(b.x), R1(b.y), Math.round(b.vx), Math.round(b.vy), b.r]),
-      H: G.hazards.map(h => [h.type === 'acid' ? 0 : 1, R1(h.x), R1(h.y), R1(h.r), R2(h.life), h.max]),
-      O: G.orbs.map(o => [R1(o.x), R1(o.y), R2(o.life)]),
-      K: G.crates.map(c => [R1(c.x), R1(c.y), WEAP.indexOf(c.kind), R2(c.life)]) };
+  // ---------- host → guests: binary state ----------
+  // Every message fits one UDP packet (~1.1 KB) and is useful on its own, so a lost packet costs 1/30 s of
+  // some zombies instead of the whole world. Header: u8 kind, u16 run, u32 host tick.
+  const M_CORE = 1, M_THINGS = 2, M_ENEMIES = 3, MTU = 1100, POS = 20;
+  const dv = new DataView(new ArrayBuffer(65536)); let at = 0;
+  const clampInt = (v, lo, hi) => v < lo ? lo : v > hi ? hi : Math.round(v);
+  const w8 = v => { dv.setUint8(at, clampInt(v, 0, 255)); at += 1; };
+  const w16 = v => { dv.setUint16(at, clampInt(v, 0, 65535)); at += 2; };
+  const wi16 = v => { dv.setInt16(at, clampInt(v, -32768, 32767)); at += 2; };
+  const w32 = v => { dv.setUint32(at, v >>> 0); at += 4; };
+  const wAng = a => { a = a / 6.283185 % 1; w8(((a + 1) * 256 | 0) & 255); };
+  const head = kind => { at = 0; w8(kind); dv.setUint16(at, G.runId & 65535); at += 2; w32(G.tick); };
+  const done = () => dv.buffer.slice(0, at);
+  const NSTATE = ['play', 'dying', 'won'];
+
+  function writeState() {
+    const out = [];
+    head(M_CORE); w8(Math.max(0, NSTATE.indexOf(G.state))); w16(G.t * 100); w16(G.kills); w8(G.phase);
+    w8(G.players.length);
+    for (const p of G.players) {
+      w8(p.id); w8((p.dead ? 1 : 0) | (p.left ? 2 : 0)); w16(p.x * POS); w16(p.y * POS); wi16(p.vx * 10); wi16(p.vy * 10); wi16(Math.atan2(Math.sin(p.ang), Math.cos(p.ang)) * 1e4);
+      w16(p.hp * 100); w8(WEAP.indexOf(p.weapon)); wi16(p.ammo === Infinity ? -1 : p.ammo); w16(p.dashCd * 1000); w16(p.pulseCd * 1000); w16(p.ult * 1000);
+      w8(p.iframes * 100); w8(p.hurtT * 100); w8(p.recoil * 100); w8(p.rev * 50);
+      w32(p.nq ? p.nq + Math.max(0, p.nAge - 1) : 0);   // which tick of that guest this state corresponds to
+    }
+    w16(G.bullets.length);
+    for (const b of G.bullets) { w16(b.x * POS); w16(b.y * POS); wi16(b.vx); wi16(b.vy); w8(WEAP.indexOf(b.kind) | (b.crit ? 8 : 0) | (b.o & 15) << 4); }
+    out.push(done());
+
+    head(M_THINGS);
+    w16(G.eproj.length); for (const b of G.eproj) { w16(b.x * POS); w16(b.y * POS); wi16(b.vx * 10); wi16(b.vy * 10); w8(b.r); }
+    w16(G.hazards.length); for (const h of G.hazards) { w8(h.type === 'acid' ? 0 : 1); w16(h.x * POS); w16(h.y * POS); w8(h.r); w16(h.life * 1000); w8(h.max); }
+    w8(G.orbs.length); for (const o of G.orbs.slice(0, 255)) { w16(o.x * POS); w16(o.y * POS); w16(o.life * 1000); }
+    w8(G.crates.length); for (const c of G.crates.slice(0, 255)) { w16(c.x * POS); w16(c.y * POS); w8(WEAP.indexOf(c.kind)); w16(c.life * 1000); }
+    out.push(done());
+
+    // G.enemies is ordered by id. Each part covers the id range lo..hi completely: a known zombie in that range that isn't listed is dead.
+    const L = G.enemies.filter(e => e.alive); let i = 0, lo = 0;
+    do {
+      head(M_ENEMIES); const base = i < L.length ? L[i].id : 0, fix = at; at += 14; let n = 0;
+      for (; i < L.length && at < MTU && L[i].id - base < 65536; i++, n++) {
+        const e = L[i], T = ETYPES.indexOf(e.type);
+        w16(e.id - base); w8(T | Math.max(0, ESTATE.indexOf(e.state)) << 4 | (e.buff > 0 ? 128 : 0)); w16(e.x * POS); w16(e.y * POS); wAng(e.ang);
+        w8(Math.ceil(e.hp / e.maxHp * 255)); w8(clampInt(e.flash * 15, 0, 15) | clampInt(e.rise / C.spawnRise * 15, 0, 15) << 4);
+        if (e.type === 'stalker') w8(e.vis * 255); else if (e.type === 'boss') wAng(Math.atan2(e.cdy, e.cdx));
+      }
+      const end = at, hi = i < L.length ? L[i].id - 1 : 0xffffffff;
+      at = fix; w32(lo); w32(hi); w32(base); w16(n); at = end; lo = hi + 1; out.push(done());
+    } while (i < L.length);
+    return out;
   }
   function hostNet() {
     if (Net.role !== 'host' || !G.coop || G.demo) return;
-    if (++G.tick % SNAP_EVERY) return;
-    if (G.evOut.length) { Net.send({ t: 'ev', run: G.runId, e: G.evOut }); G.evOut = []; }
-    if (G.state !== 'over') Net.send(snapshot(), true);
+    if (++G.tick % SNAP_EVERY === 0) G.snapDue = true;
+  }
+  // once per frame at most: after a slow frame only the newest state is worth sending
+  function hostFlush() {
+    if (!G.snapDue) return; G.snapDue = false;
+    if (Net.role !== 'host' || !G.coop || G.demo) return;
+    const out = G.state === 'over' ? [] : writeState(), sure = [];
+    if (G.evOut.length) {
+      let chunk = [], size = 0;
+      const flush = () => { if (chunk.length) out.push({ t: 'ev', run: G.runId, k: G.tick, e: chunk }); chunk = []; size = 0; };
+      for (const ev of G.evOut) {
+        if (RELIABLE.has(ev[1])) { sure.push(ev); continue; }
+        const len = JSON.stringify(ev).length + 1; if (size + len > MTU - 60) flush();
+        chunk.push(ev); size += len;
+      }
+      flush(); G.evOut = [];
+    }
+    if (sure.length) Net.send({ t: 'ev', run: G.runId, k: G.tick, e: sure });
+    Net.sendState(out);
   }
 
-  function applySnap(s) {
-    if (s.r !== G.runId || s.q <= G.seq) return;   // stale or from a previous run
-    G.seq = s.q; G.t = s.tm; G.kills = s.k; G.phase = s.ph; G.lastSnap = performance.now();
-    if (G.state !== 'over' && (s.st === 'play' || s.st === 'dying' || s.st === 'won')) G.state = s.st;
-    for (const a of s.P) {
-      const p = G.players.find(q => q.id === a[0]); if (!p) continue;
-      if (p === G.player && a[4] < p.hp - .5 && a[13] === 0) G.redFlash = .9;
-      p.tx = a[1]; p.ty = a[2]; if (p !== G.player) p.ang = a[3]; p.hp = a[4]; p.weapon = WEAP[a[5]]; p.ammo = a[6] < 0 ? Infinity : a[6];
-      p.dashCd = a[7]; p.pulseCd = a[8]; p.ult = a[9]; p.iframes = a[10]; p.hurtT = a[11]; p.recoil = a[12]; p.dead = !!a[13]; p.rev = a[14]; p.left = !!a[15];
-      if (p.fresh) { p.x = p.tx; p.y = p.ty; p.fresh = false; }
-    }
-    const map = G.emap, next = new Map(), list = [];
-    for (const a of s.E) {
-      let e = map.get(a[0]);
-      const type = ETYPES[a[1]];
-      if (!e) e = { id: a[0], type, x: a[2], y: a[3], r: C.enemies[type].r, alive: true, kx: 0, ky: 0 };
-      e.tx = a[2]; e.ty = a[3]; e.ang = a[4]; e.hp = a[5]; e.maxHp = a[6]; e.flash = Math.max(e.flash || 0, a[7]); e.rise = a[8]; e.vis = a[9]; e.buff = a[10];
-      e.state = ESTATE[a[11]]; e.cdx = a[12]; e.cdy = a[13]; e.t = a[14]; e.wob = a[15];
-      next.set(e.id, e); list.push(e);
-    }
-    G.emap = next; G.enemies = list;
-    G.bullets = s.B.map(a => ({ x: a[0], y: a[1], vx: a[2], vy: a[3], kind: WEAP[a[4]], crit: !!a[5], color: C.weapons[WEAP[a[4]]].color }));
-    G.eproj = s.X.map(a => ({ x: a[0], y: a[1], vx: a[2], vy: a[3], r: a[4] }));
-    G.hazards = s.H.map(a => ({ type: a[0] ? 'slow' : 'acid', x: a[1], y: a[2], r: a[3], life: a[4], max: a[5] }));
-    G.orbs = s.O.map(a => ({ x: a[0], y: a[1], life: a[2] }));
-    G.crates = s.K.map(a => ({ x: a[0], y: a[1], kind: WEAP[a[2]], life: a[3] }));
-  }
-
+  // ---------- guest: playout buffer ----------
+  // The world is drawn slightly in the past (one snapshot + measured jitter) and interpolated between snapshots.
+  const S = {};   // guest sync state
   const guestCount = { d: 0, p: 0, u: 0 };
+  function guestReset() {
+    Object.assign(S, { play: -1, newest: 0, base: null, jit: 0, core: null, cores: [], things: [], lastCore: 0, lastThings: 0, lastEn: 0, evs: [], pred: null, hist: [] });
+    G.emap = new Map(); guestCount.d = guestCount.p = guestCount.u = 0;
+    for (const p of G.players) { p.sx = p.x; p.sy = p.y; }
+  }
+  function clockSample(T) {
+    if (T <= S.newest) return; S.newest = T;
+    const lat = performance.now() / 1000 - T;
+    S.base = S.base === null || lat < S.base ? lat : S.base + (lat - S.base) * .03;
+    S.jit = Math.min(.12, Math.max(S.jit * .985, lat - S.base));
+  }
+  function readState(buf) {
+    const v = new DataView(buf); let o = 0;
+    const r8 = () => v.getUint8(o++), r16 = () => (o += 2, v.getUint16(o - 2)), ri16 = () => (o += 2, v.getInt16(o - 2)), r32 = () => (o += 4, v.getUint32(o - 4));
+    const pos = () => r16() / POS, ang = () => r8() / 256 * 6.283185, list = (n, f) => { const a = []; while (n--) a.push(f()); return a; };
+    const kind = r8(); if (r16() !== (G.runId & 65535)) return;
+    const T = r32() * DT; clockSample(T);
+    if (kind === M_CORE) {
+      if (T <= S.lastCore) return; S.lastCore = T;
+      const c = { T, st: NSTATE[r8()], tm: r16() / 100, k: r16(), ph: r8() };
+      c.P = list(r8(), () => { const id = r8(), f = r8(); return { id, dead: !!(f & 1), left: !!(f & 2), x: pos(), y: pos(), vx: ri16() / 10, vy: ri16() / 10, ang: ri16() / 1e4, hp: r16() / 100, weapon: WEAP[r8()], ammo: ri16(),
+        dashCd: r16() / 1000, pulseCd: r16() / 1000, ult: r16() / 1000, iframes: r8() / 100, hurtT: r8() / 100, recoil: r8() / 100, rev: r8() / 50, ack: r32() }; });
+      c.B = list(r16(), () => { const b = { x: pos(), y: pos(), vx: ri16(), vy: ri16() }, f = r8(); b.kind = WEAP[f & 7]; b.crit = !!(f & 8); b.o = f >> 4; b.color = C.weapons[b.kind].color; return b; });
+      S.cores.push(c); const mine = c.P.find(a => a.id === Net.myId); if (mine) reconcile(mine);
+    } else if (kind === M_THINGS) {
+      if (T <= S.lastThings) return; S.lastThings = T;
+      S.things.push({ T, X: list(r16(), () => ({ x: pos(), y: pos(), vx: ri16() / 10, vy: ri16() / 10, r: r8() })),
+        H: list(r16(), () => ({ type: r8() ? 'slow' : 'acid', x: pos(), y: pos(), r: r8(), life: r16() / 1000, max: r8() })),
+        O: list(r8(), () => ({ x: pos(), y: pos(), life: r16() / 1000 })), K: list(r8(), () => ({ x: pos(), y: pos(), kind: WEAP[r8()], life: r16() / 1000 })) });
+    } else if (kind === M_ENEMIES) {
+      if (T < S.lastEn) return; S.lastEn = T;
+      const lo = r32(), hi = r32(), base = r32();
+      for (let n = r16(); n--;) {
+        const id = base + r16(), f = r8(), type = ETYPES[f & 15];
+        const s = { T, state: ESTATE[f >> 4 & 7], buff: f & 128 ? 1 : 0, x: pos(), y: pos(), ang: ang(), hp: r8() / 255 }, q = r8(); s.flash = (q & 15) / 15; s.rise = (q >> 4) / 15 * C.spawnRise;
+        if (type === 'stalker') s.vis = r8() / 255; else if (type === 'boss') s.dir = ang();
+        let e = G.emap.get(id);
+        if (!e) G.emap.set(id, e = { id, type, r: C.enemies[type].r, alive: true, maxHp: 1, t: id % 7, wob: id * 2.399 % 6.283, flash: 0, vis: 0, cdx: 0, cdy: 0, vx: 0, vy: 0, deadT: Infinity, last: 0, cur: null, q: [] });
+        e.q.push(s); e.last = T; e.deadT = Infinity;
+      }
+      for (const e of G.emap.values()) if (e.id >= lo && e.id <= hi && e.last < T && e.deadT === Infinity) e.deadT = T;
+    }
+  }
+  function queueEvents(m) { S.evs.push({ T: m.k * DT, e: m.e }); }
+
+  const lerpAng = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+  const AHEAD = .1;   // when snapshots are late, keep moving for at most this long
+  function playout(dt) {
+    if (S.base === null) return;
+    const goal = performance.now() / 1000 - S.base - SNAP_EVERY * DT - .006 - S.jit;
+    const before = S.play; S.play += dt; const err = goal - S.play;
+    if (before < 0 || Math.abs(err) > .35) S.play = goal; else S.play += err * Math.min(1, dt * 4);
+    const now = S.play, adv = U.clamp(now - before, 0, .05);
+
+    const slowmo = G.state === 'dying' ? .25 : 1;
+    for (const b of G.bullets) { b.x += b.vx * adv * slowmo; b.y += b.vy * adv * slowmo; }
+    for (const b of G.eproj) { b.x += b.vx * adv * slowmo; b.y += b.vy * adv * slowmo; }
+    for (const L of [G.orbs, G.crates, G.hazards]) for (const o of L) o.life -= adv;
+
+    let c = null; while (S.cores.length && S.cores[0].T <= now) c = S.cores.shift();
+    if (c) applyCore(c, Math.min(AHEAD, now - c.T));
+    let th = null; while (S.things.length && S.things[0].T <= now) th = S.things.shift();
+    if (th) {
+      const d = Math.min(AHEAD, now - th.T); for (const b of th.X) { b.x += b.vx * d; b.y += b.vy * d; }
+      G.eproj = th.X; G.hazards = th.H; G.orbs = th.O; G.crates = th.K;
+    }
+    if (S.core) {
+      const A = S.core, B = S.cores[0], k = B ? (now - A.T) / (B.T - A.T) : 0, d = Math.min(AHEAD, now - A.T);
+      for (const p of G.players) {
+        const a = A.P.find(q => q.id === p.id), b = B && B.P.find(q => q.id === p.id); if (!a) continue;
+        p.sx = b ? U.lerp(a.x, b.x, k) : a.x + (a.hp > 0 ? a.vx * d : 0); p.sy = b ? U.lerp(a.y, b.y, k) : a.y + (a.hp > 0 ? a.vy * d : 0);
+        if (p === G.player && S.pred) continue;
+        p.x = p.sx; p.y = p.sy; if (p !== G.player) p.ang = b ? lerpAng(a.ang, b.ang, k) : a.ang;
+      }
+    }
+
+    const out = [];
+    for (const e of G.emap.values()) {
+      if (now >= e.deadT) { G.emap.delete(e.id); continue; }
+      while (e.q.length && e.q[0].T <= now) {
+        const s = e.q.shift(), p = e.cur; e.cur = s;
+        if (p) { e.vx = (s.x - p.x) / (s.T - p.T); e.vy = (s.y - p.y) / (s.T - p.T); }
+        e.state = s.state; e.buff = s.buff; e.hp = s.hp; e.rise = s.rise; e.flash = Math.max(e.flash, s.flash);
+        if (s.vis !== undefined) e.vis = s.vis; if (s.dir !== undefined) { e.cdx = Math.cos(s.dir); e.cdy = Math.sin(s.dir); }
+      }
+      const a = e.cur, b = e.q[0]; if (!a) continue;
+      if (b) { const k = (now - a.T) / (b.T - a.T); e.x = U.lerp(a.x, b.x, k); e.y = U.lerp(a.y, b.y, k); e.ang = lerpAng(a.ang, b.ang, k); }
+      else { const d = Math.min(AHEAD, now - a.T); e.x = a.x + e.vx * d; e.y = a.y + e.vy * d; e.ang = a.ang; }
+      e.t += dt; e.flash = Math.max(0, e.flash - dt * 7); e.rise = Math.max(0, e.rise - adv);
+      out.push(e);
+    }
+    G.enemies = out;
+
+    while (S.evs.length && S.evs[0].T <= now) {
+      const m = S.evs.shift();   // after a pause (hidden tab) skip old cosmetics instead of replaying them in one burst
+      playEvents(now - m.T > .4 ? m.e.filter(e => e[1] === 'say') : m.e);
+    }
+  }
+  function applyCore(c, d) {
+    S.core = c; G.t = c.tm; G.kills = c.k; G.phase = c.ph;
+    if (G.state !== 'over') G.state = c.st;
+    const me = G.player;
+    for (const a of c.P) {
+      const p = G.players.find(q => q.id === a.id); if (!p) continue;
+      if (p === me && a.hp < p.hp - .5 && !a.dead) G.redFlash = .9;
+      p.hp = a.hp; p.weapon = a.weapon; p.ammo = a.ammo < 0 ? Infinity : a.ammo; p.dashCd = a.dashCd; p.pulseCd = a.pulseCd; p.ult = a.ult;
+      p.iframes = a.iframes; p.hurtT = a.hurtT; p.recoil = a.recoil; p.dead = a.dead; p.rev = a.rev; p.left = a.left;
+      p.sx = a.x + a.vx * d; p.sy = a.y + a.vy * d;
+    }
+    for (const b of c.B) {
+      if (b.o === Net.myId && S.pred) {   // own shots leave the predicted gun and converge to their true path
+        const k = Math.max(0, 1 - Math.hypot(b.x - me.sx, b.y - me.sy) / 350); b.x += (me.x - me.sx) * k; b.y += (me.y - me.sy) * k;
+      }
+      b.x += b.vx * d; b.y += b.vy * d;
+    }
+    G.bullets = c.B;
+  }
+
+  // ---------- guest: own player prediction ----------
+  // Moves instantly on input; the host's answer for the same tick then nudges it, so there is no visible round trip.
+  function predict(dt, i) {
+    const me = G.player; let p = S.pred;
+    if (!p) { p = S.pred = { id: me.id, slot: me.slot, r: me.r, x: me.x, y: me.y, vx: 0, vy: 0, dashT: 0, dashCd: me.dashCd, iframes: 0, fireCd: 0, slow: 1, ang: me.ang }; S.hist = []; }
+    let { ax, ay } = i; const al = Math.hypot(ax, ay); if (al > 0) { ax /= al; ay /= al; }
+    p.ang = Math.atan2(i.aimY - p.y, i.aimX - p.x); p.dashCd = Math.max(0, p.dashCd - dt); p.fireCd -= dt;
+    p.slow = G.hazards.some(h => h.type === 'slow' && Math.hypot(h.x - p.x, h.y - p.y) < h.r + p.r * .3) ? C.hazards.slow.mult : 1;
+    locomote(p, dt, i, ax, ay, al);
+    if (i.firing && p.fireCd <= 0) { const W = C.weapons[me.weapon]; p.fireCd = 1 / W.fireRate; p.vx -= Math.cos(p.ang) * W.kick; p.vy -= Math.sin(p.ang) * W.kick; }
+    S.hist.push({ k: G.tick, x: p.x, y: p.y, vx: p.vx, vy: p.vy, dash: p.dashT > 0 }); if (S.hist.length > 240) S.hist.shift();
+    me.x = p.x; me.y = p.y; me.ang = p.ang; me.dashCd = p.dashCd;
+  }
+  function reconcile(a) {
+    const p = S.pred, H = S.hist; if (!p || !H.length || !a.ack || a.hp <= 0) return;
+    const h = H[U.clamp(a.ack - H[0].k, 0, H.length - 1)], ex = a.x - h.x, ey = a.y - h.y;
+    const far = Math.hypot(ex, ey) > 160, k = far ? 1 : .25, kv = far ? 1 : h.dash || p.dashT > 0 || a.iframes > 0 ? 0 : .4;
+    const dx = ex * k, dy = ey * k, dvx = (a.vx - h.vx) * kv, dvy = (a.vy - h.vy) * kv;
+    p.x += dx; p.y += dy; p.vx += dvx; p.vy += dvy;
+    for (const q of H) { q.x += dx; q.y += dy; q.vx += dvx; q.vy += dvy; }
+  }
+
   function guestStep(dt) {
     G.redFlash = Math.max(0, G.redFlash - dt * 2.5); G.whiteFlash = Math.max(0, G.whiteFlash - dt * 2);
     if (G.banner) G.banner.life -= dt;
-    const k = 1 - Math.exp(-dt * 22);
-    for (const e of G.enemies) { e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; e.flash = Math.max(0, e.flash - dt * 7); e.t += dt; }
-    for (const p of G.players) if (p.tx !== undefined) { p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k; }
-    for (const b of G.bullets) { b.x += b.vx * dt; b.y += b.vy * dt; }
-    for (const b of G.eproj) { b.x += b.vx * dt; b.y += b.vy * dt; }
-    for (const o of G.orbs) o.life -= dt;
-    for (const c of G.crates) c.life -= dt;
-    for (const h of G.hazards) h.life -= dt;
     if (G.state === 'over') G.overT += dt;
+    G.tick++;
     const me = G.player, live = G.state === 'play' && me.hp > 0;
     if (live) {
       const i = readKeys();
       if (i.wantDash) guestCount.d++; if (i.wantPulse) guestCount.p++; if (i.wantUlt) guestCount.u++;
-      me.ang = Math.atan2(i.aimY - me.y, i.aimX - me.x);   // aim is drawn locally for zero-lag feel
-      if (++G.tick % 2 === 0) Net.send({ t: 'in', i: [i.ax, i.ay, R1(i.aimX), R1(i.aimY), i.firing ? 1 : 0, guestCount.d, guestCount.p, guestCount.u] }, true);
-    } else if (++G.tick % 30 === 0) Net.send({ t: 'in', i: [0, 0, me.x + 1, me.y, 0, guestCount.d, guestCount.p, guestCount.u] }, true);
+      predict(dt, i);
+      if (G.tick % 2 === 0) sendInput([i.ax, i.ay, R1(i.aimX), R1(i.aimY), i.firing ? 1 : 0]);
+    } else { S.pred = null; if (G.tick % 30 === 0) sendInput([0, 0, R1(me.x + 1), R1(me.y), 0]); }
+    playout(dt);
     E.updateParticles(dt);
     if (G.state === 'play') { const left = C.RUN_LENGTH - G.t; E.cam.targetZoom = left <= 15 ? C.FINAL_ZOOM : 1; }
     else if (G.state === 'dying') E.cam.targetZoom = 1.35; else E.cam.targetZoom = 1;
     const cp = camTarget(); E.updateCamera(cp.x, cp.y, dt);
     input.pressed.clear(); input.rclick = false;
   }
+  function sendInput(i) { Net.sendState([{ t: 'in', run: G.runId, q: G.tick, i: [...i, guestCount.d, guestCount.p, guestCount.u] }]); }
   function guestStart(m) {
-    Sfx.init(); reset(false, m.ids, Net.myId); G.runId = m.run; G.seq = 0; G.tick = 0; G.state = 'play'; G.netRun = true;
-    for (const p of G.players) p.fresh = true;
+    Sfx.init(); reset(false, m.ids, Net.myId); G.runId = m.run; G.tick = 0; G.state = 'play'; G.netRun = true; guestReset();
     hideOverlays(); Sfx.start(); input.pressed.clear(); input.ldown = false;
     G.say(`CO-OP x${m.ids.length} · P${G.player.slot + 1}`, Render.PCOL[G.player.slot], 32);
   }
@@ -465,16 +643,16 @@
 
   Net.onmsg = (m, peer) => {
     if (Net.role === 'host') {
-      if (m.t === 'in') { const p = G.players.find(q => q.id === peer.id); if (p && !G.demo) p.net = m.i; }
+      if (m.t === 'in') { const p = G.players.find(q => q.id === peer.id); if (p && !G.demo && m.run === G.runId && m.q > p.nq) { p.net = m.i; p.nq = m.q; p.nAge = 0; } }
       return;
     }
+    if (m instanceof ArrayBuffer) { if (G.netRun) readState(m); return; }
     switch (m.t) {
       case 'hello': Net.myId = m.id; Lobby.render(); break;
       case 'lobby': Lobby.ids = m.ids; Lobby.render(); break;
       case 'start': guestStart(m); break;
-      case 'ev': if (m.run === G.runId && G.netRun) playEvents(m.e); break;
+      case 'ev': if (m.run === G.runId && G.netRun) queueEvents(m); break;
       case 'result': if (m.run === G.runId && G.netRun) { G.result = m.r; G.state = 'over'; G.overT = 0; showOver(m.r); } break;
-      case 's': if (G.netRun) applySnap(m); break;
     }
   };
   Net.onchange = () => {
@@ -555,7 +733,7 @@
         const v = $('lbCam'); v.srcObject = stream; v.classList.remove('hidden'); await v.play();
         const det = new BarcodeDetector({ formats: ['qr_code'] });
         this.scanning = { stream, timer: setInterval(async () => {
-          try { const r = await det.detect(v); if (r[0] && /^(D1|FAKE)\|/.test(r[0].rawValue)) { $(target).value = r[0].rawValue; this.stopScan(); then(); } } catch (_) { }
+          try { const r = await det.detect(v); if (r[0] && /^(D1|D2|FAKE)\|/.test(r[0].rawValue)) { $(target).value = r[0].rawValue; this.stopScan(); then(); } } catch (_) { }
         }, 250) };
         this.msg('Point the camera at the QR code on the other screen');
       } catch (e) { this.msg('Camera unavailable: ' + e.message, true); }
@@ -632,5 +810,5 @@
   // ?promo: no real-time loop; tools/promo drives step/render frame by frame
   G.dev = { reset, step, startRun, finish, playerDown };
   if (new URLSearchParams(location.search).has('promo')) return;
-  E.run(dt => { if (Net.role === 'guest' && G.netRun) guestStep(dt); else { step(dt); hostNet(); } }, () => Render.frame(G), DT);
+  E.run(dt => { if (Net.role === 'guest' && G.netRun) guestStep(dt); else { step(dt); hostNet(); } }, () => { hostFlush(); Render.frame(G); }, DT);
 })();
