@@ -5,6 +5,8 @@
 const Sfx = (() => {
   let ac = null, master = null, noiseBuf = null, muted = false;
   const lastPlay = {};
+  let clock = null;   // offline rendering: virtual time source
+  const now = () => clock ? clock() : ac.currentTime;
   function init() {
     if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
     try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
@@ -17,20 +19,31 @@ const Sfx = (() => {
   function gate(name, ms) { const n = performance.now(); if (lastPlay[name] && n - lastPlay[name] < ms) return false; lastPlay[name] = n; return true; }
   function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
   function tone(type, f0, f1, dur, vol, delay = 0) {
-    if (!ac || muted) return; const t = ac.currentTime + delay;
+    if (!ac || muted) return; const t = now() + delay;
     const o = ac.createOscillator(), g = ac.createGain(); o.type = type;
     o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
     env(g, t, 0.004, vol, dur); o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
   }
   function noise(dur, vol, freq, q = 1, type = 'bandpass', delay = 0) {
-    if (!ac || muted) return; const t = ac.currentTime + delay;
+    if (!ac || muted) return; const t = now() + delay;
     const s = ac.createBufferSource(); s.buffer = noiseBuf;
     const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
     const g = ac.createGain(); env(g, t, 0.003, vol, dur);
     s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
   }
+  // render SFX into an OfflineAudioContext (promo video); clk() = seconds on the ctx timeline
+  function offline(ctx, clk) {
+    ac = ctx; clock = clk; muted = false;
+    master = ac.createGain(); master.gain.value = 0.5;
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6;
+    master.connect(comp); comp.connect(ac.destination);
+    noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    for (const k in lastPlay) delete lastPlay[k];
+    return master;
+  }
   return {
-    init,
+    init, offline,
     get muted() { return muted; },
     setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.5; },
     shoot() { noise(0.05, 0.22, 2600, 0.7, 'highpass'); tone('square', 520, 110, 0.06, 0.06); },

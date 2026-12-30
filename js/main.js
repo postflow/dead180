@@ -57,6 +57,7 @@
   G.hurtPlayer = (dmg, src, p = G.player) => {
     if (G.demo || G.state !== 'play' || p.hp <= 0 || p.iframes > 0 || p.hurtT > 0) return false;
     p.hp -= dmg; p.hurtT = P.hurtCooldown;
+    if (G.god) p.hp = Math.max(p.hp, p.maxHp * G.god);   // promo renders: autopilot never dies
     if (p === G.player) G.redFlash = .9;
     if (!G.coop) G.hitstop = Math.max(G.hitstop, .045);   // in co-op a global freeze on every hit would stutter everyone
     as(p, () => { E.addShake(.45); Sfx.hurt(); fx.blood(p.x, p.y, 14, Render.PCOL[p.slot], 240); });
@@ -168,7 +169,7 @@
       wantPulse: input.rclick, wantUlt: input.pressed.has('KeyE') || input.pressed.has('KeyQ') };
   }
   function demoInput(p) {
-    const T = G.t, tx = C.WORLD.w / 2 + Math.cos(T * .45) * 380, ty = C.WORLD.h / 2 + Math.sin(T * .7) * 240;
+    const T = G.t + p.slot * 2.3, tx = C.WORLD.w / 2 + Math.cos(T * .45) * 380, ty = C.WORLD.h / 2 + Math.sin(T * .7) * 240;
     let tgt = null, bd = 520;
     for (const e of G.enemies) { if (!e.alive || e.type === 'mimic') continue; const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < bd) { bd = d; tgt = e; } }
     return { ax: tx - p.x, ay: ty - p.y, firing: !!tgt, aimX: tgt ? tgt.x : p.x + 1, aimY: tgt ? tgt.y : p.y, wantDash: bd < 60 && Math.random() < .05, wantPulse: bd < 90 && Math.random() < .02, wantUlt: false };
@@ -179,7 +180,7 @@
     const r = { ax: n[0], ay: n[1], aimX: n[2], aimY: n[3], firing: !!n[4], wantDash: n[5] !== p.last.d, wantPulse: n[6] !== p.last.p, wantUlt: n[7] !== p.last.u };
     p.last.d = n[5]; p.last.p = n[6]; p.last.u = n[7]; return r;
   }
-  const inputFor = p => G.demo ? demoInput(p) : p === G.player ? readKeys() : netInput(p);
+  const inputFor = p => G.demo || G.auto ? demoInput(p) : p === G.player ? readKeys() : netInput(p);
 
   // ---------- player ----------
   const near = [];
@@ -628,5 +629,8 @@
   // ---------- boot ----------
   Store.load().then(() => { Sfx.setMuted(Store.data.muted); $('mute').textContent = Store.data.muted ? '🔇' : '🔊'; refreshMenu(); });
   reset(true);
+  // ?promo: no real-time loop; tools/promo drives step/render frame by frame
+  G.dev = { reset, step, startRun, finish, playerDown };
+  if (new URLSearchParams(location.search).has('promo')) return;
   E.run(dt => { if (Net.role === 'guest' && G.netRun) guestStep(dt); else { step(dt); hostNet(); } }, () => Render.frame(G), DT);
 })();
